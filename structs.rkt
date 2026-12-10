@@ -111,7 +111,8 @@
              (forward-factor rational?)
              (earnings-date (or/c date? #f))
              (dividend-date (or/c date? #f))
-             (option-spread rational?))]
+             (option-spread rational?)
+             (is-weekly boolean?))]
           [struct position-analysis
             ((sector string?)
              (stock string?)
@@ -275,7 +276,8 @@
 (struct etf-vrp-analysis (etf iv-hv ivp-1yr 30d-60d-fwd-vol 30d-60d-flat-fwd-vol flat-fwd-to-fwd-ratio option-spread)
   #:transparent)
 
-(struct forward-factor-analysis (stock strike front-exp front-vol back-exp back-vol vol-ratio forward-vol forward-factor earnings-date dividend-date option-spread)
+(struct forward-factor-analysis (stock strike front-exp front-vol back-exp back-vol vol-ratio forward-vol forward-factor
+                                       earnings-date dividend-date option-spread is-weekly)
   #:transparent)
 
 (struct position-analysis (sector stock expiration strike call-put account signed-shares stock-low-stop stock-low-target stock-close

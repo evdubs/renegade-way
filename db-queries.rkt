@@ -1353,7 +1353,8 @@ order by
                                          (vector-ref row 8)
                                          (if (equal? "" (vector-ref row 9)) #f (iso8601->date (vector-ref row 9)))
                                          (if (equal? "" (vector-ref row 10)) #f (iso8601->date (vector-ref row 10)))
-                                         (vector-ref row 11)))
+                                         (vector-ref row 11)
+                                         (vector-ref row 12)))
        (query-rows dbc "
 with prices as (
 select
@@ -1528,7 +1529,11 @@ select
   ) - 1.0 as forward_factor,
   coalesce(earnings_date.actual::text, '') as earnings_date,
   coalesce(dividend_date.ex_date::text, '') as dividend_date,
-  sprds.spread as opt_spread
+  sprds.spread as opt_spread,
+  case
+    when w.act_symbol is not null then true
+    else false
+  end as is_weekly
 from
   exprs
 join
@@ -1551,6 +1556,11 @@ join
   sprds
 on
   exprs.act_symbol = sprds.act_symbol
+left outer join
+  oic.weekly w
+on
+  exprs.act_symbol = w.act_symbol and
+  w.last_seen = (select max(last_seen) from oic.weekly where last_seen <= $1::text::date)
 order by
   forward_factor desc;
 "

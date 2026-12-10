@@ -16,7 +16,12 @@
 
 (provide (contract-out
           [forward-factor-analysis-box (-> (is-a?/c tab-panel%) date? date? void?)]
-          [forward-factor-analysis-filter (-> date? #:hide-no-pattern boolean? #:hide-large-spread boolean? #:use-live-data boolean? void?)]
+          [forward-factor-analysis-filter (-> date?
+                                              #:hide-no-pattern boolean?
+                                              #:hide-large-spread boolean?
+                                              #:hide-non-weekly boolean?
+                                              #:use-live-data boolean?
+                                              void?)]
           [run-forward-factor-analysis (-> date? #:use-live-data boolean? void?)]))
 
 (define forward-factor-analysis-list (list))
@@ -27,11 +32,18 @@
 
 (define hide-large-spread (make-parameter #f))
 
+(define hide-non-weekly (make-parameter #f))
+
 (define use-live-data (make-parameter #f))
 
-(define (forward-factor-analysis-filter end-date #:hide-no-pattern no-pattern #:hide-large-spread large-spread #:use-live-data live-data)
+(define (forward-factor-analysis-filter end-date
+                                        #:hide-no-pattern no-pattern
+                                        #:hide-large-spread large-spread
+                                        #:hide-non-weekly non-weekly
+                                        #:use-live-data live-data)
   (hide-no-pattern no-pattern)
   (hide-large-spread large-spread)
+  (hide-non-weekly non-weekly)
   (use-live-data live-data)
   (update-analysis-box forward-factor-analysis-list end-date))
 
@@ -67,21 +79,22 @@
                                                                atm-strike
                                                                'call))
                       (cond [(and front-omd back-omd)
-                             (define forward-vol-calc (sqrt (/ (- (* (/ (period-ref (period-between end-date (forward-factor-analysis-back-exp ff) '(days))
-                                                                                    'days)
-                                                                        (days-in-year (->year end-date)))
-                                                                     (option-market-data-rsp-implied-volatility back-omd)
-                                                                     (option-market-data-rsp-implied-volatility back-omd))
-                                                                  (* (/ (period-ref (period-between end-date (forward-factor-analysis-front-exp ff) '(days))
-                                                                                    'days)
-                                                                        (days-in-year (->year end-date)))
-                                                                     (option-market-data-rsp-implied-volatility front-omd)
-                                                                     (option-market-data-rsp-implied-volatility front-omd)))
-                                                               (/ (period-ref (period-between (forward-factor-analysis-front-exp ff)
-                                                                                              (forward-factor-analysis-back-exp ff)
-                                                                                              '(days))
-                                                                              'days)
-                                                                  (days-in-year (->year end-date))))))
+                             (define forward-vol-calc
+                               (sqrt (max 0.0 (/ (- (* (/ (period-ref (period-between end-date (forward-factor-analysis-back-exp ff) '(days))
+                                                                      'days)
+                                                          (days-in-year (->year end-date)))
+                                                       (option-market-data-rsp-implied-volatility back-omd)
+                                                       (option-market-data-rsp-implied-volatility back-omd))
+                                                    (* (/ (period-ref (period-between end-date (forward-factor-analysis-front-exp ff) '(days))
+                                                                      'days)
+                                                          (days-in-year (->year end-date)))
+                                                       (option-market-data-rsp-implied-volatility front-omd)
+                                                       (option-market-data-rsp-implied-volatility front-omd)))
+                                                 (/ (period-ref (period-between (forward-factor-analysis-front-exp ff)
+                                                                                (forward-factor-analysis-back-exp ff)
+                                                                                '(days))
+                                                                'days)
+                                                    (days-in-year (->year end-date)))))))
                              (struct-copy forward-factor-analysis ff
                                           [front-vol (option-market-data-rsp-implied-volatility front-omd)]
                                           [back-vol (option-market-data-rsp-implied-volatility back-omd)]
@@ -102,13 +115,16 @@
   (let* ([filter-spread (if (hide-large-spread)
                             (filter (λ (m) (> 0.30 (forward-factor-analysis-option-spread m))) forward-factor-analysis-list)
                             forward-factor-analysis-list)]
+         [filter-weekly (if (hide-non-weekly)
+                            (filter (λ (m) (forward-factor-analysis-is-weekly m)) filter-spread)
+                            filter-spread)]
          [filter-pattern (if (hide-no-pattern)
                              (filter (λ (m) (and (<= 0.23 (forward-factor-analysis-forward-factor m))
                                                  (<= 7 (period-ref (period-between end-date
                                                                                    (forward-factor-analysis-front-exp m)
                                                                                    '(days))
-                                                                   'days)))) filter-spread)
-                             filter-spread)])
+                                                                   'days)))) filter-weekly)
+                             filter-weekly)])
     (send analysis-box-ref set
           (map (λ (m) (forward-factor-analysis-stock m)) filter-pattern)
           (map (λ (m) (real->decimal-string (forward-factor-analysis-strike m))) filter-pattern)
